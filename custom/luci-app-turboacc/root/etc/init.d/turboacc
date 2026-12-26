@@ -98,5 +98,5 @@ reload_service() {
 
 service_triggers() {
 	procd_add_reload_trigger "turboacc"
-	[ -x "/sbin/fw4" ] || procd_add_reload_trigger "firewall"
+	procd_add_reload_trigger "firewall"
 }

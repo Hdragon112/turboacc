@@ -71,6 +71,15 @@ return view.extend({
 		m = new form.Map('firewall', _('TurboACC settings'),
 			_('Open source flow offloading engine (fast path or hardware NAT).'));
 		m.chain('turboacc');
+
+		m.on_commit = function() {
+			return uci.commit('turboacc').then(function() {
+				return fs.exec('/etc/init.d/turboacc', ['reload']);
+			}).catch(function() {
+				return fs.exec('/etc/init.d/turboacc', ['restart']);
+			});
+		};
+
 		const hasQualcommECM = runtimeStatus?.ecm_available === true;
 		if (hasQualcommECM)
 			m.chain('ecm');
@@ -137,6 +146,25 @@ return view.extend({
 				uci.unset('firewall', section_id, 'mediatek_hnat');
 				uci.set('firewall', section_id, 'flow_offloading_hw',
 					(value === '2' && features.hasHWFLOWOFFLOADING) ? '1' : null);
+
+				/*
+				 * turboacc.config.fastpath is used as a display state for
+				 * native flow offloading. It is not the actual Fastpath
+				 * engine when software/hardware offloading is selected.
+				 */
+				if (value === '1') {
+					uci.set('turboacc', 'config', 'fastpath', 'flow_offloading');
+				} else if (value === '2') {
+					uci.set('turboacc', 'config', 'fastpath', 'flow_offloading_hw');
+				} else if (value === '3') {
+					uci.set('turboacc', 'config', 'fastpath', 'disabled');
+				} else {
+					const currentFastpath = uci.get('turboacc', 'config', 'fastpath');
+					if (currentFastpath === 'flow_offloading' ||
+					    currentFastpath === 'flow_offloading_hw') {
+						uci.set('turboacc', 'config', 'fastpath', 'disabled');
+					}
+				}
 			};
 
 			if (fw4 && features.hasHWFLOWOFFLOADING) {

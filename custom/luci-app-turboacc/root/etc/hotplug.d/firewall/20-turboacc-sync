@@ -36,8 +36,4 @@ esac
 
 uci -q commit turboacc
 
-# Let turboacc apply its own Fastpath module state after the firewall change.
-/etc/init.d/turboacc reload >/dev/null 2>&1 || \
-	/etc/init.d/turboacc restart >/dev/null 2>&1
-
 exit 0

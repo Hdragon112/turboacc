@@ -13,7 +13,7 @@ if [ "$(uci -q get "turboacc.global.set")" = "1" ]; then
 	fi
 
 	case "$(uci -q get "turboacc.config.fastpath")" in
-	"disabled"|"fast_classifier"|"shortcut_fe_cm")
+	"disabled"|"fast_classifier"|"shortcut_fe_cm"|"flow_offloading"|"flow_offloading_hw")
 		;;
 	"mediatek_hnat")
 		uci -q set "firewall.@defaults[0].flow_offloading"="3"
@@ -23,6 +23,28 @@ if [ "$(uci -q get "turboacc.global.set")" = "1" ]; then
 		uci -q set "turboacc.config.fastpath"="disabled"
 		;;
 	esac
+
+	# Keep the display state in turboacc in sync with the native firewall
+	# flow offloading settings.
+	flow_offloading="$(uci -q get "firewall.@defaults[0].flow_offloading")"
+	flow_offloading_hw="$(uci -q get "firewall.@defaults[0].flow_offloading_hw")"
+	if [ "$flow_offloading" = "1" ]; then
+		if [ "$flow_offloading_hw" = "1" ]; then
+			uci -q set "turboacc.config.fastpath"="flow_offloading_hw"
+		else
+			uci -q set "turboacc.config.fastpath"="flow_offloading"
+		fi
+	elif [ "$flow_offloading" = "3" ]; then
+		uci -q set "turboacc.config.fastpath"="disabled"
+	else
+		# Clear stale display states, but keep an explicitly selected
+		# Fastpath engine.
+		case "$(uci -q get "turboacc.config.fastpath")" in
+		"flow_offloading"|"flow_offloading_hw")
+			uci -q set "turboacc.config.fastpath"="disabled"
+			;;
+		esac
+	fi
 
 	for opt in "fastpath_fo_hw" "fastpath_mh_eth_hnat" "fastpath_mh_eth_hnat_v6" "fastpath_mh_eth_hnat_wed" "fullcone" "tcpcca"; do
 		uci -q delete "turboacc.config.$opt"
@@ -34,7 +56,7 @@ else
 		option set '1'
 
 	config turboacc 'config'
-		option fastpath 'disabled'
+		option fastpath 'flow_offloading'
 
 	EOF
 
@@ -50,6 +72,11 @@ else
 		flow_offloading="1"
 		if grep -qE "mt762|^DISTRIB_TARGET=['\"]?airoha/" "/etc/openwrt_release"; then
 			flow_offloading_hw="1"
+		fi
+		if [ "$flow_offloading_hw" = "1" ]; then
+			uci -q set "turboacc.config.fastpath"="flow_offloading_hw"
+		else
+			uci -q set "turboacc.config.fastpath"="flow_offloading"
 		fi
 	elif [ -e "/lib/modules/$kernel_ver/fast-classifier.ko" ]; then
 		uci -q set "turboacc.config.fastpath"="fast_classifier"

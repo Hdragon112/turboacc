@@ -1,0 +1,43 @@
+#!/bin/sh
+
+# Sync turboacc's display state with the native firewall flow offloading
+# setting after firewall reload/restart.
+
+[ "$ACTION" = "reload" ] || [ "$ACTION" = "restart" ] || exit 0
+
+. /lib/functions.sh
+
+cfg="firewall.@defaults[0]"
+
+fo="$(uci -q get "$cfg.flow_offloading")"
+fohw="$(uci -q get "$cfg.flow_offloading_hw")"
+fastpath="$(uci -q get turboacc.config.fastpath)"
+
+case "$fo" in
+1)
+	if [ "$fohw" = "1" ]; then
+		uci -q set turboacc.config.fastpath='flow_offloading_hw'
+	else
+		uci -q set turboacc.config.fastpath='flow_offloading'
+	fi
+	;;
+3)
+	uci -q set turboacc.config.fastpath='disabled'
+	;;
+*)
+	# flow_offloading is removed when native offloading is disabled.
+	case "$fastpath" in
+	"flow_offloading"|"flow_offloading_hw")
+		uci -q set turboacc.config.fastpath='disabled'
+		;;
+	esac
+	;;
+esac
+
+uci -q commit turboacc
+
+# Let turboacc apply its own Fastpath module state after the firewall change.
+/etc/init.d/turboacc reload >/dev/null 2>&1 || \
+	/etc/init.d/turboacc restart >/dev/null 2>&1
+
+exit 0
